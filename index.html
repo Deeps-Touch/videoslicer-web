@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VideoSlicer Web · 浏览器视频切片</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">✂</span>
+    <div>
+      <h1>VideoSlicer <em>Web</em></h1>
+      <p>本地浏览器切片 · 不上传文件 · WebCodecs 硬件加速</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="hwBadge" class="badge">检测中…</span>
+    <button id="themeBtn" class="icon-btn" title="切换明暗主题">🌙</button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- 左：素材 -->
+  <section class="panel">
+    <div class="panel-head"><h2>素材</h2></div>
+    <div class="panel-body">
+      <div class="btn-row">
+        <button id="addFiles" class="btn primary">+ 选择视频</button>
+      </div>
+      <div id="dropzone" class="dropzone">
+        <div class="drop-icon">📁</div>
+        <p>拖入视频文件</p>
+        <small>支持 mp4 / webm / mov 等浏览器可播放格式</small>
+      </div>
+      <ul id="fileList" class="file-list"></ul>
+      <p class="privacy">🔒 所有处理都在你的浏览器内完成，文件不会上传到任何服务器。</p>
+    </div>
+  </section>
+
+  <!-- 中：预览 + 切片 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>预览与切片</h2>
+      <div class="tabs">
+        <button class="tab active" data-tab="slice">切片</button>
+        <button class="tab" data-tab="crop">裁切</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div id="tab-slice" class="tab-content">
+        <video id="player" playsinline controls></video>
+        <div class="timeline-wrap">
+          <div id="timeline" class="timeline"></div>
+        </div>
+        <div class="btn-row">
+          <button id="analyzeBtn" class="btn primary">🔍 分析切点</button>
+          <button id="addCutBtn" class="btn">+ 在当前位置加切点</button>
+          <button id="clearCutsBtn" class="btn ghost">清空</button>
+        </div>
+        <table id="segTable" class="seg-table">
+          <thead><tr><th>#</th><th>开始(s)</th><th>结束(s)</th><th>时长(s)</th><th>预览</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="tab-crop" class="tab-content hidden">
+        <div class="crop-stage">
+          <canvas id="cropCanvas"></canvas>
+          <div id="cropBox" class="crop-box"></div>
+        </div>
+        <div class="crop-controls">
+          <label><input type="checkbox" id="cropEnable"> 启用裁切（裁掉字幕）</label>
+          <label>底部裁切 <input type="number" id="cropBottom" value="0" min="0" step="10"> px</label>
+          <label>目标比例
+            <select id="cropAspect">
+              <option value="16/9" selected>16:9</option>
+              <option value="9/16">9:16</option>
+              <option value="4/3">4:3</option>
+              <option value="1/1">1:1</option>
+              <option value="original">保持原样</option>
+            </select>
+          </label>
+          <p class="hint">提示：先填底部裁切像素（字幕区域高度），再选目标比例，导出时会自动居中适配。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右：设置 -->
+  <section class="panel">
+    <div class="panel-head"><h2>导出设置</h2></div>
+    <div class="panel-body">
+      <div class="field">
+        <label>切片算法</label>
+        <select id="algo">
+          <option value="scene">场景检测（画面突变）</option>
+          <option value="fixed">固定时长</option>
+        </select>
+      </div>
+      <div class="field" id="sceneParams">
+        <label>灵敏度阈值 <span id="thVal">0.30</span></label>
+        <input type="range" id="threshold" min="0.05" max="1" step="0.01" value="0.30">
+        <label>最短片段 <span id="mlVal">2.0</span>s</label>
+        <input type="range" id="minLen" min="0.5" max="10" step="0.5" value="2">
+      </div>
+      <div class="field hidden" id="fixedParams">
+        <label>每段秒数 <span id="secVal">15</span>s</label>
+        <input type="range" id="segSeconds" min="2" max="60" step="1" value="15">
+      </div>
+      <hr>
+      <div class="field">
+        <label>编码方式</label>
+        <select id="encoder">
+          <option value="hardware">硬件加速（GPU，最快）</option>
+          <option value="software">软件编码（兼容更好）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>画质 CRF <span id="crfVal">23</span></label>
+        <input type="range" id="crf" min="18" max="35" step="1" value="23">
+        <small>越小越清晰、文件越大</small>
+      </div>
+      <div class="field">
+        <label>输出比例</label>
+        <select id="outAspect">
+          <option value="source" selected>跟随源视频</option>
+          <option value="16/9">16:9</option>
+          <option value="9/16">9:16</option>
+        </select>
+      </div>
+      <hr>
+      <button id="exportBtn" class="btn primary big">⬇ 导出全部切片</button>
+      <div class="progress-wrap">
+        <div class="progress"><div id="progressBar" class="progress-bar"></div></div>
+        <span id="progressText">就绪</span>
+      </div>
+      <div id="log" class="log"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>VideoSlicer Web · 纯前端 · WebCodecs 硬件编码</span>
+  <span id="supportNote"></span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
